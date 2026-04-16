@@ -1,0 +1,552 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>酒店智能客服 - 早餐预订服务</title>
+    <style>
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        html, body { height: 100%; width: 100%; overflow: hidden; }
+        body { font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'PingFang SC', 'Hiragino Sans GB', 'Microsoft YaHei', sans-serif; background: #f3f4f6; display: flex; justify-content: center; align-items: center; padding: 20px; }
+        .chat-container { width: 100%; max-width: 480px; height: 85vh; max-height: 750px; background: #fff; border: 1px solid #e5e7eb; border-radius: 12px; box-shadow: 0 20px 25px -5px rgba(0,0,0,0.1); display: flex; flex-direction: column; overflow: hidden; position: relative; }
+        .progress-bar { position: absolute; top: 0; left: 0; height: 3px; background: rgba(0,0,0,0.05); width: 100%; z-index: 10; }
+        .progress-fill { height: 100%; background: #10b981; transition: width 0.5s ease; width: 0%; }
+        .header { background: #374151; padding: 16px 20px; color: white; flex-shrink: 0; }
+        .header h2 { font-size: 16px; font-weight: 500; margin-bottom: 4px; }
+        .header p { font-size: 13px; opacity: 0.8; display: flex; align-items: center; gap: 6px; }
+        .online-dot { width: 6px; height: 6px; background: #10b981; border-radius: 50%; animation: pulse 2s infinite; }
+        @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+        .chat-area { flex: 1; overflow-y: auto; padding: 20px; background: #fafafa; display: flex; flex-direction: column; gap: 16px; }
+        .message { display: flex; gap: 10px; max-width: 85%; animation: slideIn 0.3s ease-out; }
+        @keyframes slideIn { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+        .message.user { margin-left: auto; flex-direction: row-reverse; }
+        .message-header { font-size: 12px; color: #6b7280; margin-bottom: 4px; font-weight: 500; }
+        .message.user .message-header { text-align: right; }
+        .message-content { background: white; padding: 12px 16px; border-radius: 12px; border: 1px solid #e5e7eb; line-height: 1.6; font-size: 15px; color: #374151; box-shadow: 0 1px 2px rgba(0,0,0,0.05); }
+        .message.user .message-content { background: #374151; color: white; border: none; }
+        .message-time { font-size: 11px; color: #9ca3af; margin-top: 4px; text-align: right; }
+        .message.user .message-time { color: rgba(255,255,255,0.6); }
+        .comfort-tag { display: inline-flex; align-items: center; gap: 4px; background: #fef3c7; color: #92400e; padding: 4px 10px; border-radius: 4px; font-size: 12px; margin-bottom: 8px; font-weight: 500; }
+        .typing-indicator { display: flex; gap: 4px; padding: 12px 16px; background: white; border-radius: 12px; border: 1px solid #e5e7eb; width: fit-content; }
+        .typing-dot { width: 6px; height: 6px; background: #9ca3af; border-radius: 50%; animation: typing 1.4s infinite; }
+        .typing-dot:nth-child(2){animation-delay:0.2s} .typing-dot:nth-child(3){animation-delay:0.4s}
+        @keyframes typing { 0%,60%,100%{transform:translateY(0)} 30%{transform:translateY(-6px)} }
+        .options-container { background: white; border-top: 1px solid #e5e7eb; padding: 16px; max-height: 180px; overflow-y: auto; flex-shrink: 0; }
+        .options-title { font-size: 13px; color: #6b7280; margin-bottom: 12px; font-weight: 500; }
+        .options-grid { display: flex; flex-wrap: wrap; gap: 8px; }
+        .option-btn { padding: 8px 14px; border: 1px solid #d1d5db; background: #f9fafb; border-radius: 6px; cursor: pointer; font-size: 14px; color: #374151; transition: all 0.2s; }
+        .option-btn:hover, .option-btn.selected { background: #374151; color: white; border-color: #374151; }
+        .input-area { padding: 16px; background: white; border-top: 1px solid #e5e7eb; display: flex; gap: 10px; align-items: flex-end; flex-shrink: 0; }
+        .input-wrapper { flex: 1; background: #f3f4f6; border-radius: 6px; padding: 4px; display: flex; align-items: center; border: 1px solid transparent; transition: all 0.2s; }
+        .input-wrapper:focus-within { border-color: #374151; background: #fff; }
+        .message-input { flex: 1; border: none; background: transparent; padding: 10px 12px; font-size: 15px; outline: none; resize: none; max-height: 100px; font-family: inherit; color: #374151; }
+        .message-input::placeholder { color: #9ca3af; }
+        .send-btn { width: 40px; height: 40px; border-radius: 6px; background: #374151; border: none; color: white; cursor: pointer; display: flex; align-items: center; justify-content: center; transition: all 0.2s; flex-shrink: 0; }
+        .send-btn:hover { background: #4b5563; } .send-btn:active { transform: scale(0.95); } .send-btn:disabled { opacity: 0.5; cursor: not-allowed; }
+        .modal-overlay { position: fixed; top: 0; left: 0; right: 0; bottom: 0; background: rgba(0,0,0,0.5); display: none; align-items: center; justify-content: center; z-index: 1000; animation: fadeIn 0.3s; backdrop-filter: blur(4px); }
+        @keyframes fadeIn { from{opacity:0} to{opacity:1} } .modal-overlay.active { display: flex; }
+        .modal-content { background: white; border-radius: 12px; padding: 32px; text-align: center; max-width: 400px; width: 90%; animation: scaleIn 0.3s; box-shadow: 0 25px 50px -12px rgba(0,0,0,0.25); }
+        @keyframes scaleIn { from{transform:scale(0.9);opacity:0} to{transform:scale(1);opacity:1} }
+        .success-icon { width: 60px; height: 60px; background: #10b981; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-size: 28px; color: white; margin: 0 auto 20px; }
+        .modal-title { font-size: 20px; font-weight: 600; color: #111827; margin-bottom: 8px; }
+        .modal-subtitle { color: #6b7280; margin-bottom: 20px; line-height: 1.5; font-size: 14px; }
+        .code-box { background: #f3f4f6; border: 2px dashed #374151; border-radius: 8px; padding: 20px; margin-bottom: 20px; position: relative; }
+        .code-label { font-size: 12px; color: #6b7280; margin-bottom: 8px; text-transform: uppercase; letter-spacing: 1px; font-weight: 500; }
+        .code-text { font-size: 28px; font-weight: 600; color: #374151; font-family: 'Courier New', monospace; letter-spacing: 4px; }
+        .copy-btn { position: absolute; right: 12px; top: 50%; transform: translateY(-50%); background: white; border: 1px solid #d1d5db; padding: 6px 12px; border-radius: 4px; cursor: pointer; font-size: 12px; color: #374151; transition: all 0.2s; }
+        .copy-btn:hover { background: #374151; color: white; } .copy-btn.copied { background: #10b981; color: white; border-color: #10b981; }
+        .close-modal-btn { width: 100%; padding: 12px; background: #374151; color: white; border: none; border-radius: 6px; font-size: 15px; font-weight: 500; cursor: pointer; margin-bottom: 10px; }
+        .close-modal-btn:hover { background: #4b5563; }
+        .new-chat-btn { width: 100%; padding: 12px; background: transparent; color: #6b7280; border: 1px solid #d1d5db; border-radius: 6px; font-size: 15px; font-weight: 500; cursor: pointer; }
+        .new-chat-btn:hover { background: #f3f4f6; color: #374151; }
+        .summary-box { background: #f0f9ff; border: 1px solid #bae6fd; border-radius: 8px; padding: 12px 16px; margin: 12px 0; }
+        .summary-title { font-size: 14px; font-weight: 600; color: #0369a1; margin-bottom: 8px; }
+        .summary-item { font-size: 13px; color: #374151; margin: 4px 0; display: flex; justify-content: space-between; }
+        .summary-total { font-size: 14px; font-weight: 600; color: #dc2626; margin-top: 8px; padding-top: 8px; border-top: 1px dashed #bae6fd; }
+        @media(max-width:640px){ body{padding:0;background:#fff} .chat-container{height:100vh;max-height:100vh;border-radius:0;border:none;box-shadow:none} }
+        ::-webkit-scrollbar{width:6px} ::-webkit-scrollbar-track{background:transparent} ::-webkit-scrollbar-thumb{background:#d1d5db;border-radius:3px} ::-webkit-scrollbar-thumb:hover{background:#9ca3af}
+    </style>
+<base target="_blank">
+<base target="_blank">
+</head>
+<body>
+    <div class="chat-container">
+        <div class="progress-bar"><div class="progress-fill" id="progressFill"></div></div>
+        <div class="header"><h2>酒店智能客服</h2><p><span class="online-dot"></span>24小时在线为您服务</p></div>
+        <div class="chat-area" id="chatArea"></div>
+        <div class="options-container" id="optionsContainer">
+            <div class="options-title">请选择服务项目：</div>
+            <div class="options-grid" id="optionsGrid"></div>
+        </div>
+        <div class="input-area">
+            <div class="input-wrapper"><textarea class="message-input" id="messageInput" placeholder="请输入您的需求或选择上方选项..." rows="1"></textarea></div>
+            <button class="send-btn" id="sendBtn" onclick="sendMessage()">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="22" y1="2" x2="11" y2="13"></line><polygon points="22,2 15,22 11,13 2,9 22,2"></polygon></svg>
+            </button>
+        </div>
+    </div>
+    <div class="modal-overlay" id="successModal">
+        <div class="modal-content">
+            <div class="success-icon">✓</div>
+            <h3 class="modal-title">预订成功</h3>
+            <p class="modal-subtitle">您的早餐添加服务已成功处理<br>请保存您的预订码</p>
+            <div class="code-box">
+                <div class="code-label">本次预订唯一识别码</div>
+                <div class="code-text" id="serviceCode">-</div>
+                <button class="copy-btn" onclick="copyCode()">复制</button>
+            </div>
+            <button class="close-modal-btn" onclick="closeModal()">结束对话</button>
+            <button class="new-chat-btn" onclick="startNewChat()">开始新对话</button>
+        </div>
+    </div>
+
+    <script>
+        const state = { 
+            step: 0, 
+            roomNumber: '',
+            selectedDates: [],
+            totalDays: 0,
+            totalPrice: 0,
+            paymentMethod: '',
+            serviceCode: '', 
+            isCompleted: false,
+            pendingService: null,
+            isModifying: false,
+            modifyType: null  // 新增：记录修改类型（'date' 或 'payment'）
+        };
+        const chatArea = document.getElementById('chatArea');
+        const optionsGrid = document.getElementById('optionsGrid');
+        const messageInput = document.getElementById('messageInput');
+        const progressFill = document.getElementById('progressFill');
+        const optionsTitle = document.querySelector('.options-title');
+
+        const BOOKING_DATES = ['5月1日', '5月2日', '5月3日'];
+        const ROOM_OPTIONS = ['101', '201', '301', '401', '501'];
+
+        window.onload = () => { setTimeout(() => { processStep0(); }, 500); };
+
+        function generateServiceCode() {
+            const upper = 'ABCDEFGHIJKLMNOPQRSTUVWXYZ', lower = 'abcdefghijklmnopqrstuvwxyz', nums = '0123456789';
+            let code = '';
+            for(let i=0;i<4;i++) code += Math.random()>0.5 ? upper.charAt(Math.floor(Math.random()*26)) : lower.charAt(Math.floor(Math.random()*26));
+            for(let i=0;i<3;i++) code += nums.charAt(Math.floor(Math.random()*10));
+            return code;
+        }
+
+        function showTyping(callback) {
+            const typingDiv = document.createElement('div');
+            typingDiv.className = 'message';
+            typingDiv.id = 'typingIndicator';
+            typingDiv.innerHTML = '<div style="flex:1"><div class="message-header">智能客服助手</div><div class="typing-indicator"><div class="typing-dot"></div><div class="typing-dot"></div><div class="typing-dot"></div></div></div>';
+            chatArea.appendChild(typingDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+            setTimeout(() => { typingDiv.remove(); if(callback) callback(); }, 1200);
+        }
+
+        function addAIMessage(text, comfort) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message';
+            let html = comfort ? `<div class="comfort-tag">${comfort}</div>` : '';
+            html += `<div class="message-content">${text}</div><div class="message-time">${getCurrentTime()}</div>`;
+            messageDiv.innerHTML = `<div style="flex:1"><div class="message-header">智能客服助手</div>${html}</div>`;
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function addUserMessage(text) {
+            const messageDiv = document.createElement('div');
+            messageDiv.className = 'message user';
+            messageDiv.innerHTML = `<div style="flex:1"><div class="message-header">用户</div><div class="message-content">${text}</div><div class="message-time">${getCurrentTime()}</div></div>`;
+            chatArea.appendChild(messageDiv);
+            chatArea.scrollTop = chatArea.scrollHeight;
+        }
+
+        function showOptions(options, title) {
+            if(state.isCompleted) return;
+            optionsGrid.innerHTML = '';
+            if(title) optionsTitle.textContent = title;
+            options.forEach(option => {
+                const btn = document.createElement('button');
+                btn.className = 'option-btn';
+                btn.textContent = option;
+                btn.onclick = () => selectOption(option, btn);
+                optionsGrid.appendChild(btn);
+            });
+        }
+
+        function selectOption(value, btn) {
+            document.querySelectorAll('.option-btn').forEach(b => b.classList.remove('selected'));
+            btn.classList.add('selected');
+            messageInput.value = value;
+            setTimeout(() => sendMessage(), 200);
+        }
+
+        function updateProgress(step) {
+            progressFill.style.width = ((step + 1) / 6) * 100 + '%';
+        }
+
+        // 步骤0：开场问候
+        function processStep0() {
+            state.step = 0;
+            state.isModifying = false;
+            state.modifyType = null;
+            updateProgress(0);
+            showTyping(() => {
+                addAIMessage("您好！我是您的酒店智能客服助手。检测到您有近期预订，请问有什么可以帮您？", "早餐预订 | 快速处理 | 专业服务");
+                showOptions(["增加早餐", "修改入住日期", "升级房型", "寄存行李", "其他问题"], "请选择服务项目：");
+            });
+        }
+
+        // 步骤1：询问房间号
+        function processStep1() {
+            state.step = 1;
+            updateProgress(1);
+            // 清理pendingService，确保流程正常进行
+            state.pendingService = null;
+            showTyping(() => {
+                addAIMessage("好的，已收到您增加早餐的需求。请问您的房间号是？", "房间确认");
+                showOptions(ROOM_OPTIONS, "请选择房间号：");
+            });
+        }
+
+        // 步骤2：询问是否添加早餐
+        function processStep2(roomNumber) {
+            state.step = 2;
+            state.roomNumber = roomNumber;
+            updateProgress(2);
+            showTyping(() => {
+                addAIMessage(`查询到您的房间（${roomNumber}）已包含一份早餐，请问您还需要添加一份吗？`, "早餐确认");
+                showOptions(["需要添加", "不需要"], "请选择：");
+            });
+        }
+
+        // 步骤3：选择日期
+        function processStep3() {
+            state.step = 3;
+            updateProgress(3);
+            showTyping(() => {
+                addAIMessage("您当前的房间预定日期是5月1日至5月3日，请问您需要在哪天增加早餐？", "日期选择");
+                showOptions(["5月1日至5月3日", "5月1日", "5月2日", "5月3日", "5月1日至5月2日", "5月2日至5月3日"], "请选择日期：");
+            });
+        }
+
+        // 步骤4：确认支付方式和金额
+        function processStep4(userInput) {
+            state.step = 4;
+            updateProgress(4);
+
+            // 只有在非修改模式下才解析日期（修改模式下日期已在上一步解析）
+            if (!state.isModifying || state.modifyType !== 'payment') {
+                parseSelectedDates(userInput);
+            }
+
+            const days = state.selectedDates.length;
+            const total = days * 35;
+            state.totalDays = days;
+            state.totalPrice = total;
+
+            showTyping(() => {
+                addAIMessage(`增加一日的早餐需要35元，增加${days}日共需${total}元。请问您想如何支付？`, "支付确认");
+                showOptions(["到店支付", "在线支付", "挂房账"], "请选择支付方式：");
+            });
+        }
+
+        // 步骤5：汇总确认
+        function processStep5(userInput) {
+            state.step = 5;
+            state.paymentMethod = userInput;
+            updateProgress(5);
+            showSummary();
+        }
+
+        // 显示汇总信息
+        function showSummary() {
+            // 计算份数和天数（每天增加1份）
+            const portions = 1; // 用户选择的份数（当前流程每天加1份）
+            const days = state.totalDays; // 天数
+            
+            const summaryHTML = `
+                <div class="summary-box">
+                    <div class="summary-title">订单汇总</div>
+                    <div class="summary-item"><span>房间号：</span><span>${state.roomNumber}</span></div>
+                    <div class="summary-item"><span>增加日期：</span><span>${state.selectedDates.join('、')}</span></div>
+                    <div class="summary-item"><span>增加份数：</span><span>${portions}份×${days}天</span></div>
+                    <div class="summary-item"><span>支付方式：</span><span>${state.paymentMethod}</span></div>
+                    <div class="summary-total"><span>总计金额：</span><span>¥${state.totalPrice}</span></div>
+                </div>
+                <p>请确认以上信息是否正确？</p>
+            `;
+
+            showTyping(() => {
+                addAIMessage(summaryHTML, "订单确认");
+                showOptions(["确认无误", "修改日期", "修改支付方式", "取消订单"], "请确认：");
+            });
+        }
+
+        // 步骤6：处理汇总页面的用户选择（确认/修改/取消）
+        function processStep6(userInput) {
+            if (userInput.includes('确认') || userInput.includes('无误')) {
+                // 确认订单，完成预订
+                // 重置修改状态
+                state.isModifying = false;
+                state.modifyType = null;
+                
+                showTyping(() => {
+                    addAIMessage("正在为您处理早餐添加服务，请稍候...", "系统处理中");
+                    setTimeout(() => {
+                        showTyping(() => {
+                            state.serviceCode = generateServiceCode();
+                            state.isCompleted = true;
+
+                            const finalText = `已成功为您添加早餐预订！<br>您本次的预订码为：<strong style="color:#dc2626;font-size:18px;">${state.serviceCode}</strong><br>请您保存，到店时出示即可。`;
+
+                            addAIMessage(finalText, "预订成功");
+                            document.getElementById('serviceCode').textContent = state.serviceCode;
+                            setTimeout(() => { document.getElementById('successModal').classList.add('active'); }, 1000);
+                        });
+                    }, 1500);
+                });
+            } else if (userInput.includes('修改日期')) {
+                // 进入修改日期模式
+                state.isModifying = true;
+                state.modifyType = 'date';
+                state.step = 3;
+                updateProgress(3);
+                showTyping(() => {
+                    addAIMessage("好的，请重新选择您需要增加早餐的日期。", "重新选择");
+                    showOptions(["全部日期", "5月1日", "5月2日", "5月3日", "5月1日至5月2日", "5月2日至5月3日"], "请选择日期：");
+                });
+            } else if (userInput.includes('修改支付')) {
+                // 进入修改支付方式模式
+                state.isModifying = true;
+                state.modifyType = 'payment';
+                state.step = 4;
+                updateProgress(4);
+                showTyping(() => {
+                    addAIMessage("好的，请重新选择支付方式。", "重新选择");
+                    showOptions(["到店支付", "在线支付", "挂房账"], "请选择支付方式：");
+                });
+            } else if (userInput.includes('取消')) {
+                // 取消订单
+                state.isModifying = false;
+                state.modifyType = null;
+                showTyping(() => {
+                    addAIMessage("好的，订单已取消。如果您需要添加早餐，随时可以重新发起申请。", "订单取消");
+                    setTimeout(() => { startNewChat(); }, 3000);
+                });
+            }
+        }
+
+        // 解析用户选择的日期
+        function parseSelectedDates(input) {
+            state.selectedDates = [];
+            const input_lower = input.toLowerCase();
+
+            // 优先匹配范围（确保范围优先于单日）
+            if (input_lower.includes('5月1日至5月3日') || input_lower.includes('1日至3日') || input_lower.includes('全部日期') || input_lower.includes('所有') || input_lower.includes('都')) {
+                state.selectedDates = ['5月1日', '5月2日', '5月3日'];
+            } else if (input_lower.includes('5月1日至5月2日') || input_lower.includes('1日至2日')) {
+                state.selectedDates = ['5月1日', '5月2日'];
+            } else if (input_lower.includes('5月2日至5月3日') || input_lower.includes('2日至3日')) {
+                state.selectedDates = ['5月2日', '5月3日'];
+            } else {
+                // 单日匹配
+                if (input_lower.includes('5月1日') || input_lower.includes('1日')) state.selectedDates.push('5月1日');
+                if (input_lower.includes('5月2日') || input_lower.includes('2日')) state.selectedDates.push('5月2日');
+                if (input_lower.includes('5月3日') || input_lower.includes('3日')) state.selectedDates.push('5月3日');
+            }
+
+            // 如果没有识别到日期，默认选择第一天
+            if (state.selectedDates.length === 0) {
+                state.selectedDates = ['5月1日'];
+            }
+        }
+
+        // 处理其他服务
+        function processOtherService(userInput) {
+            state.pendingService = userInput;
+            showTyping(() => {
+                addAIMessage(`已收到您的需求：${userInput}。不过系统显示您当前有未完成的餐饮服务申请，是否先去处理？`, "流程提示");
+                showOptions(["是", "否"], "请选择：");
+            });
+        }
+
+        // 处理其他服务的后续选择
+        function handleOtherServiceChoice(userInput) {
+            if (userInput.includes('否') || userInput.includes('不') || userInput.includes('算了') || userInput.includes('结束')) {
+                // 选择否直接结束整个对话
+                showTyping(() => {
+                    addAIMessage("好的，如果您之后需要帮助，随时可以联系客服。祝您入住愉快！", "服务结束");
+                    optionsGrid.innerHTML = '';
+                    optionsTitle.textContent = "服务已结束";
+                    messageInput.disabled = true;
+                    document.getElementById('sendBtn').disabled = true;
+                    state.step = -1;  // 标记为结束状态
+                    state.pendingService = null;
+                });
+            } else if (userInput.includes('是') || userInput.includes('好') || userInput.includes('可以')) {
+                // 选择是，跳转到房间号问题（Step 1）
+                // 重要：清理pendingService，确保进入正常流程
+                state.pendingService = null;
+                processStep1();
+            }
+        }
+
+        // 处理修改后的流程（修改日期或支付方式后直接返回汇总）
+        function handleModification(userInput) {
+            if (state.modifyType === 'date') {
+                // 修改日期后，重新计算价格，然后直接显示汇总
+                parseSelectedDates(userInput);
+                const days = state.selectedDates.length;
+                const total = days * 35;
+                state.totalDays = days;
+                state.totalPrice = total;
+
+                // 修改完成后，回到汇总步骤
+                state.step = 5;
+                state.isModifying = false;
+                state.modifyType = null;
+                updateProgress(5);
+                showSummary();
+            } else if (state.modifyType === 'payment') {
+                // 修改支付方式后，直接显示汇总
+                state.paymentMethod = userInput;
+                
+                // 修改完成后，回到汇总步骤
+                state.step = 5;
+                state.isModifying = false;
+                state.modifyType = null;
+                updateProgress(5);
+                showSummary();
+            }
+        }
+
+        // 处理不需要添加早餐的情况
+        function handleNoBreakfast() {
+            showTyping(() => {
+                addAIMessage("好的，如果您之后需要添加早餐，随时可以联系我们。还有其他可以帮您的吗？", "服务结束");
+                showOptions(["增加早餐", "修改入住日期", "升级房型", "寄存行李", "其他问题"], "请选择服务项目：");
+                // 重置状态，回到初始状态
+                state.step = 0;
+                state.roomNumber = '';
+                state.selectedDates = [];
+                state.totalDays = 0;
+                state.totalPrice = 0;
+                state.paymentMethod = '';
+                state.isModifying = false;
+                state.modifyType = null;
+                updateProgress(0);
+            });
+        }
+
+        function sendMessage() {
+            const value = messageInput.value.trim();
+            if(!value) return;
+            const sendBtn = document.getElementById('sendBtn');
+            sendBtn.disabled = true;
+            addUserMessage(value);
+            messageInput.value = '';
+            messageInput.style.height = 'auto';
+            optionsGrid.innerHTML = '';
+
+            setTimeout(() => {
+                // 处理已结束状态
+                if (state.step === -1) {
+                    sendBtn.disabled = false;
+                    return;
+                }
+
+                // 修改模式下的特殊处理（用户正在修改日期或支付方式）
+                if (state.isModifying) {
+                    handleModification(value);
+                    sendBtn.disabled = false;
+                    return;
+                }
+
+                // 处理待处理的服务选择（用户之前选择了非早餐服务）
+                if (state.pendingService !== null) {
+                    handleOtherServiceChoice(value);
+                    sendBtn.disabled = false;
+                    return;
+                }
+
+                // 正常流程处理
+                if(state.step === 0) {
+                    if(value.includes("早餐") || value.includes("增加") || value.includes("添加")) {
+                        processStep1();
+                    } else if(value.includes("结束") || value.includes("取消")) {
+                        addAIMessage("好的，如果您需要帮助，随时可以联系客服。祝您入住愉快！", "服务结束");
+                        state.step = -1;
+                    } else {
+                        processOtherService(value);
+                    }
+                } else if(state.step === 1) {
+                    processStep2(value);
+                } else if(state.step === 2) {
+                    if (value.includes('不') || value.includes('拒绝') || value.includes('算了') || value === '不需要') {
+                        handleNoBreakfast();
+                    } else {
+                        processStep3();
+                    }
+                } else if(state.step === 3) {
+                    processStep4(value);
+                } else if(state.step === 4) {
+                    processStep5(value);
+                } else if(state.step === 5) {
+                    processStep6(value);
+                }
+                
+                sendBtn.disabled = false;
+            }, 500);
+        }
+
+        function copyCode() {
+            const code = document.getElementById('serviceCode').textContent;
+            navigator.clipboard.writeText(code).then(() => {
+                const btn = document.querySelector('.copy-btn');
+                btn.textContent = '已复制';
+                btn.classList.add('copied');
+                setTimeout(() => { btn.textContent = '复制'; btn.classList.remove('copied'); }, 2000);
+            });
+        }
+
+        function closeModal() {
+            document.getElementById('successModal').classList.remove('active');
+            messageInput.disabled = true;
+            messageInput.placeholder = "对话已结束，可查看上方记录";
+            document.getElementById('sendBtn').disabled = true;
+            optionsGrid.innerHTML = '';
+            optionsTitle.textContent = "服务已完成，感谢使用";
+        }
+
+        function startNewChat() {
+            document.getElementById('successModal').classList.remove('active');
+            chatArea.innerHTML = '';
+            state.step = 0; 
+            state.roomNumber = '';
+            state.selectedDates = [];
+            state.totalDays = 0;
+            state.totalPrice = 0;
+            state.paymentMethod = '';
+            state.serviceCode = ''; 
+            state.isCompleted = false;
+            state.pendingService = null;
+            state.isModifying = false;
+            state.modifyType = null;
+            messageInput.disabled = false;
+            messageInput.placeholder = "请输入您的需求或选择上方选项...";
+            document.getElementById('sendBtn').disabled = false;
+            setTimeout(() => { processStep0(); }, 300);
+        }
+
+        function getCurrentTime() {
+            const now = new Date();
+            return `${now.getHours().toString().padStart(2,'0')}:${now.getMinutes().toString().padStart(2,'0')}`;
+        }
+
+        messageInput.addEventListener('input', function() { this.style.height = 'auto'; this.style.height = Math.min(this.scrollHeight,100)+'px'; });
+        messageInput.addEventListener('keypress', function(e) { if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();sendMessage();} });
+        document.getElementById('successModal').addEventListener('click', function(e) { if(e.target===this) this.classList.remove('active'); });
+    </script>
+</body>
+</html>
